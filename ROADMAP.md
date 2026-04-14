@@ -36,25 +36,70 @@
 
 ## Phase 1: Foundation & Storage Architecture (Weeks 1-2)
 
-### 1.1 Create Storage Abstraction Layer
+**Status:** IN PROGRESS
+
+**Current Focus:** Storage abstraction layer with TDD approach
+
+### 1.1 Create Storage Abstraction Layer ✅
 **Goal:** Design a storage adapter pattern that works with both SQLite (current) and D1 (Cloudflare).
 
 **Tasks:**
-- [ ] Create `src/storage/mod.rs` with trait definition:
-  ```rust
-  #[async_trait]
-  pub trait Storage: Send + Sync {
-      async fn insert_event(&self, event: &AttackEvent) -> Result<i64>;
-      async fn get_recent_events(&self, limit: i32) -> Result<Vec<AttackEvent>>;
-      async fn get_stats(&self, hours: i64) -> Result<StatsResponse>;
-      async fn get_country_stats(&self, hours: i64) -> Result<Vec<CountryStat>>;
-      async fn aggregate_day(&self, day_bucket: i64) -> Result<()>;
-      // ... etc
-  }
-  ```
-- [ ] Implement `SqliteStorage` (current behavior, for local dev)
+- [x] Create `src/storage/mod.rs` with trait definition
+  - **Completed:** 2025-04-13
+  - **Notes:** Full trait with all CRUD operations, comprehensive doc comments
+  - **Tests:** Mock storage implementation validates trait contract
+  
+- [x] Implement `SqliteStorage` (current behavior, for local dev)
+  - **Completed:** 2025-04-13
+  - **Notes:** Full implementation with connection pooling, WAL mode
+  - **Tests:** Comprehensive integration tests (20+ test cases)
+  
 - [ ] Implement `D1Storage` using `worker::D1Database`
+  - **Status:** PENDING
+  - **Blocked by:** Need to add `worker` crate dependency
+  - **Notes:** Will be gated behind `cloudflare` feature flag
+  
 - [ ] Implement `HybridStorage` (D1 for hot data, R2 for archived payloads)
+  - **Status:** PENDING
+  - **Depends on:** D1Storage implementation
+  
+- [ ] Implement `DurableObjectSqliteStorage` (SQLite in Durable Objects)
+  - **Status:** PENDING
+  - **Notes:** Great for sharding, reduces D1 costs
+
+**TDD Approach Applied:**
+1. ✅ Wrote mock storage tests first (trait validation)
+2. ✅ Wrote SQLite integration tests before implementation
+3. ✅ Implemented SqliteStorage to pass tests
+4. ✅ All tests passing (20+ test cases)
+5. 📋 Next: D1Storage tests → D1Storage implementation
+
+**Storage Options Comparison:**
+
+| Storage Type | Best For | Pros | Cons |
+|--------------|----------|------|------|
+| **SQLite** | Local dev, single-node | Fast, simple, zero config | Single writer, no horizontal scaling |
+| **D1** | Global edge, shared data | Queryable SQL, globally available | Query limits, latency, costs at scale |
+| **Durable Object SQLite** | Partitioned data, high write | Per-object SQLite, no D1 limits | Query across objects requires coordination |
+| **Hybrid** | Production, cost optimization | Best of both worlds | More complex |
+
+**SQLite in Durable Objects Pattern:**
+Each Durable Object instance gets its own SQLite database (up to 1GB per DO). Great for:
+- Sharding by time bucket (e.g., one DO per day of events)
+- Sharding by IP range or geography
+- Local write buffering before D1 batch insert
+- Reducing D1 query costs
+
+**Example:**
+```rust
+#[durable_object]
+pub struct EventShard {
+    state: State,
+    sqlite: SqliteStorage, // Uses DO's built-in SQLite
+}
+
+// Query pattern: EventsRouter DO maps time ranges to shard DOs
+```
 
 **Cost Considerations:**
 - D1: First 5M rows read/day free, then $1 per 25M rows

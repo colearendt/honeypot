@@ -10,6 +10,7 @@ mod db;
 mod events;
 mod geoip;
 mod handlers;
+mod storage;
 mod web;
 
 use anyhow::Result;
