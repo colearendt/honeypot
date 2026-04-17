@@ -291,6 +291,8 @@ pub struct StatsResponse {
 
 // Sub-modules
 pub mod sqlite;
+pub mod null;
+pub mod file_dump;
 #[cfg(feature = "cloudflare")]
 pub mod d1;
 #[cfg(feature = "cloudflare")]
@@ -298,10 +300,45 @@ pub mod durable_object_sqlite;
 
 // Re-export implementations
 pub use sqlite::SqliteStorage;
+pub use null::NullStorage;
+pub use file_dump::FileDumpStorage;
 #[cfg(feature = "cloudflare")]
 pub use d1::D1Storage;
 #[cfg(feature = "cloudflare")]
 pub use durable_object_sqlite::DurableObjectSqliteStorage;
+
+/// Storage backend types
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StorageBackend {
+    /// SQLite database (default, local development)
+    Sqlite,
+    /// D1 database (Cloudflare Workers)
+    D1,
+    /// Null storage (logs only, no persistence)
+    Null,
+    /// File-based storage (JSON Lines)
+    FileDump,
+    /// Hybrid (D1 + R2)
+    Hybrid,
+    /// Durable Object SQLite
+    DurableObject,
+}
+
+impl std::str::FromStr for StorageBackend {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "sqlite" => Ok(StorageBackend::Sqlite),
+            "d1" => Ok(StorageBackend::D1),
+            "null" | "blackhole" | "none" => Ok(StorageBackend::Null),
+            "file" | "filedump" | "json" => Ok(StorageBackend::FileDump),
+            "hybrid" => Ok(StorageBackend::Hybrid),
+            "durable_object" | "do" => Ok(StorageBackend::DurableObject),
+            _ => Err(format!("Unknown storage backend: {}", s)),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

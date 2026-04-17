@@ -53,6 +53,16 @@
   - **Completed:** 2025-04-13
   - **Notes:** Full implementation with connection pooling, WAL mode
   - **Tests:** Comprehensive integration tests (20+ test cases)
+
+- [x] Implement `NullStorage` - Cost-free mode
+  - **Completed:** 2025-04-13
+  - **Notes:** Logs events but doesn't persist them. Perfect for testing!
+  - **Tests:** 4 test cases covering insert, credentials, aggregation
+
+- [x] Implement `FileDumpStorage` - Cheap file logging
+  - **Completed:** 2025-04-13
+  - **Notes:** JSON Lines format, daily rotation, easy to analyze
+  - **Tests:** 4 test cases covering file creation, read, stats, pruning
   
 - [ ] Implement `D1Storage` using `worker::D1Database`
   - **Status:** PENDING
