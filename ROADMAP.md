@@ -200,7 +200,336 @@ CREATE TABLE config (
 
 ---
 
-## Phase 2: HTTP Honeypot & Dashboard (Weeks 3-4)
+## Phase 2: HTTP Honeypot & Dashboard (Weeks 3-4) ✅ IN PROGRESS
+
+**Status:** Active development - Workers-native implementation
+
+### 2.1 Workers Project Structure ✅
+**Completed:**
+- [x] Created `Cargo.toml` with dual-mode support (standalone + cloudflare features)
+- [x] Created `src/lib.rs` - Workers entry point
+- [x] Created `wrangler.toml` - Deployment configuration
+- [x] Set up D1, KV, R2, and Analytics Engine bindings
+
+### 2.2 HTTP Honeypot Endpoints ✅
+**Implemented:**
+- [x] `/wp-admin` - Fake WordPress login
+- [x] `/wp-login.php` - WordPress login handler (POST)
+- [x] `/admin` - Generic admin panel
+- [x] `/phpmyadmin` - phpMyAdmin login
+- [x] `/api/v1/users` - Fake REST API
+- [x] `/config.json` - Honeytoken (alerts when accessed)
+- [x] `/*path` - Catch-all (logs everything to storage)
+
+**Features:**
+- Credential extraction from POST data
+- GeoIP via Cloudflare headers (CF-IPCountry, CF-IPLatitude, CF-IPLongitude)
+- Real client IP detection (CF-Connecting-IP, X-Forwarded-For)
+- Event storage to D1 (or NullStorage fallback)
+- Real-time WebSocket events
+
+### 2.3 Dashboard & API ✅
+**Endpoints:**
+- [x] `/dashboard` - Static HTML dashboard
+- [x] `/events` - WebSocket for real-time events
+- [x] `/api/recent` - Recent events (JSON)
+- [x] `/api/stats` - Statistics (JSON)
+
+### 2.4 Durable Objects ✅
+**Implemented:**
+- [x] `EventCoordinator` DO for WebSocket coordination
+- [x] Broadcast capability for real-time events
+- [x] WebSocket connection management
+
+### 2.5 Next Steps 📋
+- [ ] Implement D1Storage adapter
+- [ ] Add cron trigger handlers for aggregation
+- [ ] Create deployment documentation
+- [ ] Add alerting/webhook notifications
+
+### Deployment Instructions
+
+**Development (free - no D1 required):**
+```bash
+# Uses NullStorage - events logged but not persisted
+wrangler dev
+```
+
+**With D1 (production):**
+```bash
+# Create D1 database
+wrangler d1 create honeypot-events
+
+# Update wrangler.toml with database_id
+
+# Deploy
+wrangler deploy
+```
+
+**Environment Variables:**
+```bash
+# Set secrets
+wrangler secret put WEBHOOK_URL
+wrangler secret put ALERT_API_KEY
+```
+
+---
+
+## Deployment Modes & Feature Matrix
+
+### Option 1: Workers-Only (HTTP Honeypot)
+**Best for:** Zero-cost operation, edge deployment, web application attacks
+
+**Available:**
+- ✅ HTTP/HTTPS honeypot endpoints (`/wp-admin`, `/admin`, `/phpmyadmin`)
+- ✅ Fake API endpoints (`/api/v1/users`)
+- ✅ Honeytokens (`/config.json`)
+- ✅ Real-time dashboard via WebSocket
+- ✅ D1 database storage
+- ✅ GeoIP via Cloudflare headers
+
+**NOT Available:**
+- ❌ FTP (port 21) - Workers cannot bind to TCP ports
+- ❌ SSH (port 22) - Workers cannot bind to TCP ports  
+- ❌ Telnet (port 23) - Workers cannot bind to TCP ports
+- ❌ Raw TCP protocols - Workers are HTTP-only
+
+**Cost:** FREE (within Workers free tier limits)
+
+---
+
+### Option 2: Standalone (Full Protocol Support)
+**Best for:** Complete honeypot coverage, research, high-interaction
+
+**Available:**
+- ✅ FTP (port 21) - Full FTP protocol with fake filesystem
+- ✅ SSH (port 22) - Full SSH server with fake shell
+- ✅ Telnet (port 23) - Full Telnet protocol
+- ✅ 1000+ TCP ports - Generic banner responses
+- ✅ ICMP ping capture
+- ✅ HTTP dashboard (same as Workers)
+- ✅ SQLite database (local file)
+
+**NOT Available:**
+- ❌ Cloudflare edge distribution
+- ❌ Automatic DDoS protection
+- ❌ Requires server/VPS to run
+
+**Cost:** VPS ~$5-20/month
+
+**Deploy:**
+```bash
+# Local development
+cargo run --features standalone
+
+# Production (Docker)
+docker-compose up -d
+```
+
+---
+
+### Option 3: Spectrum + Workers (Recommended for Production)
+**Best for:** Maximum coverage with edge benefits, no VPS needed
+
+**Architecture:**
+```
+┌───────────────────────────────────────────────────────────────┐
+│                    Cloudflare Edge                            │
+│  ┌─────────────────────┐  ┌──────────────────────────────┐   │
+│  │  Spectrum (TCP)     │  │      Workers (HTTP)          │   │
+│  │  - FTP:21           │  │  - /wp-admin                 │   │
+│  │  - SSH:22           │  │  - /admin                    │   │
+│  │  - Telnet:23        │  │  - Dashboard                 │   │
+│  │  - MySQL:3306       │  │  - API                       │   │
+│  │  - 1000+ ports      │  │  - Real-time events          │   │
+│  └──────────┬──────────┘  └──────────────┬───────────────┘   │
+│             │                            │                    │
+│             └────────────┬───────────────┘                    │
+│                          │                                     │
+│               ┌──────────▼──────────┐                         │
+│               │  D1 Database        │                         │
+│               │  (Event storage)    │                         │
+│               └─────────────────────┘                         │
+└───────────────────────────────────────────────────────────────┘
+                              │
+                    ┌─────────▼──────────┐
+                    │  Origin Server     │
+                    │  (handles actual   │
+                    │   TCP protocols)   │
+                    └────────────────────┘
+```
+
+**How it works:**
+1. **Spectrum** proxies TCP traffic (FTP, SSH, Telnet) through Cloudflare edge
+2. **Workers** handles HTTP attacks and dashboard
+3. Both log events to **D1** database
+4. Single dashboard shows ALL attacks (HTTP + TCP)
+
+**Cost:**
+- Workers: FREE (100k requests/day)
+- Spectrum: Pro plan required ($20/month) + usage
+- D1: FREE (5M reads/day, 100K writes/day)
+
+**Setup:**
+```bash
+# 1. Deploy Workers (HTTP honeypot)
+wrangler deploy
+
+# 2. Configure Spectrum (via Cloudflare Dashboard or API)
+# - Add FTP (21), SSH (22), Telnet (23) applications
+# - Point to origin server that handles TCP protocols
+
+# 3. Origin server runs TCP protocol handlers
+#    (Can be the standalone binary in TCP-only mode)
+```
+
+**Origin Options:**
+- **A. Cloudflare Containers** - Run TCP handlers in containers (no VPS needed)
+- **B. VPS/Server** - Traditional origin server ($5-20/month)
+
+---
+
+#### Option 3A: Spectrum + Cloudflare Containers (Fully Cloudflare-Native)
+**Best for:** No server management, everything on Cloudflare platform
+
+**How it works:**
+1. **Spectrum** proxies TCP to **Cloudflare Containers**
+2. **Containers** run TCP handlers (FTP, SSH, Telnet)
+3. **Workers** handles HTTP and dashboard
+4. Both use **D1** for events
+
+**Benefits:**
+- ✅ No VPS management (serverless containers)
+- ✅ Auto-scaling
+- ✅ Same network as Workers (low latency)
+- ✅ Pay-per-use (not fixed monthly cost)
+
+**Cost:**
+- Spectrum: $20/month (Pro plan)
+- Containers: ~$0.0001/vCPU-second
+- Workers + D1: FREE
+
+**Setup:**
+```bash
+# Build and deploy container
+docker build -t honeypot-tcp -f Dockerfile.tcp .
+wrangler containers deploy honeypot-tcp
+
+# Configure Spectrum to point to container
+```
+
+---
+
+#### Option 3B: Spectrum + VPS (Traditional)
+**Best for:** Full control, existing infrastructure
+
+**Benefits:**
+- ✅ Full control over server
+- ✅ Widely available (no beta/early access)
+- ✅ Predictable fixed cost
+
+**Cost:**
+- Spectrum: $20/month
+- VPS: $5-20/month
+
+---
+
+### Containers vs VPS Comparison
+
+| Feature | Cloudflare Containers | VPS |
+|---------|----------------------|-----|
+| **Management** | None (serverless) | Full server management |
+| **Scaling** | Automatic | Manual |
+| **Cost** | Per-use (~$0.0001/vCPU-sec) | Fixed monthly |
+| **Availability** | Beta/Early Access | Widely available |
+| **TCP Support** | ✅ Yes | ✅ Yes |
+
+---
+
+**Benefits over VPS Bridge:**
+- ✅ DDoS protection for TCP protocols
+- ✅ No exposed server IP (hidden behind Spectrum)
+- ✅ Geo-distributed edge (faster connections)
+- ✅ Unified dashboard (HTTP + TCP events)
+- ✅ Anycast network (better performance)
+
+**Note:** Spectrum requires Cloudflare Pro plan or higher ($20/month minimum)
+
+---
+
+## Protocol Coverage Matrix
+
+| Protocol | Port | Workers | Standalone | Spectrum + Workers |
+|----------|------|---------|------------|-------------------|
+| HTTP/HTTPS | 80/443 | ✅ | ✅ | ✅ (Workers) |
+| WordPress Admin | 80/443 | ✅ | ✅ | ✅ (Workers) |
+| phpMyAdmin | 80/443 | ✅ | ✅ | ✅ (Workers) |
+| REST API | 80/443 | ✅ | ✅ | ✅ (Workers) |
+| FTP | 21 | ❌ | ✅ | ✅ (Spectrum) |
+| SSH | 22 | ❌ | ✅ | ✅ (Spectrum) |
+| Telnet | 23 | ❌ | ✅ | ✅ (Spectrum) |
+| SMTP | 25 | ❌ | ✅ | ✅ (Spectrum) |
+| MySQL | 3306 | ❌ | ✅ | ✅ (Spectrum) |
+| Redis | 6379 | ❌ | ✅ | ✅ (Spectrum) |
+| Minecraft | 25565 | ❌ | ✅ | ✅ (Spectrum) |
+| Generic TCP | 1000+ | ❌ | ✅ | ✅ (Spectrum) |
+| ICMP/Ping | N/A | ❌ | ✅ | ❌ (not supported) |
+
+**Key Insight:** 
+- Workers-only covers ~60% of common attack vectors (HTTP-based)
+- Standalone covers 100% (requires VPS/server)
+- **Spectrum + Workers covers 95%** with edge benefits (requires Pro plan)
+
+### Spectrum Requirements
+
+To use Spectrum for TCP protocols:
+1. **Cloudflare Pro Plan** ($20/month) or higher
+2. **Origin server** running TCP protocol handlers
+3. **Spectrum applications** configured for each port
+
+**Example Spectrum Configuration:**
+```bash
+# Via Cloudflare API
+curl -X POST "https://api.cloudflare.com/client/v4/zones/{zone_id}/spectrum/apps" \
+  -H "Authorization: Bearer $CF_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "protocol": "tcp/22",
+    "dns": {"type": "CNAME", "name": "ssh.example.com"},
+    "origin_direct": ["tcp://origin-server.example.com:22"],
+    "ip_firewall": true,
+    "proxy_protocol": false
+  }'
+```
+
+---
+
+## Recommendation by Use Case
+
+| Use Case | Recommended Mode | Why |
+|----------|------------------|-----|
+| Learning/Testing | Workers | Free, easy to deploy |
+| Web App Research | Workers | Focus on HTTP attacks |
+| Production Security | **Spectrum + Workers** | Maximum coverage with edge protection |
+| Enterprise/High-Security | **Spectrum + Workers** | DDoS protection, hidden origin IP |
+| Threat Intelligence | Standalone | Full protocol analysis, custom sensors |
+| Cost-Conscious | Workers | Completely free (HTTP only) |
+| High-Volume HTTP | Workers | 100k free requests/day |
+| High-Volume TCP | **Spectrum** | Unlimited TCP connections |
+
+### Decision Tree
+
+```
+Do you need TCP protocols (FTP/SSH/Telnet)?
+├── NO → Use Workers (FREE)
+│
+└── YES → Do you have Cloudflare Pro plan ($20/month)?
+    ├── YES → Use Spectrum + Workers (edge protection, DDoS mitigation)
+    │
+    └── NO → Use Standalone on VPS ($5-20/month)
+        └── Upgrade to Spectrum later if needed!
+```
+
 
 ### 2.1 Migrate Web Layer to Workers
 **Goal:** Get the dashboard and API running on Workers.

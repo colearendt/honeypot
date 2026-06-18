@@ -20,16 +20,15 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use tracing::info;
 
 use crate::config::Config;
-use crate::db::{Database, WriteSender};
 use crate::events::EventBus;
 use crate::geoip::SharedGeoIp;
+use crate::storage::Storage;
 
 pub struct AppState {
     pub event_bus: EventBus,
-    pub db: Database,
+    pub storage: Arc<dyn Storage>,
     pub geoip: SharedGeoIp,
     pub public_url: String,
-    pub write_tx: WriteSender,
 }
 
 /// Format HTTP headers as a readable string

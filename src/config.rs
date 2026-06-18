@@ -71,6 +71,7 @@ pub struct EmulationConfig {
 }
 
 impl Config {
+    #[cfg(feature = "standalone")]
     pub fn load() -> Result<Self> {
         let config_path = "config.toml";
 
@@ -85,6 +86,11 @@ impl Config {
         config.validate()?;
 
         Ok(config)
+    }
+
+    #[cfg(not(feature = "standalone"))]
+    pub fn load() -> Result<Self> {
+        anyhow::bail!("Config::load() is only available with the 'standalone' feature")
     }
 
     /// Validate configuration values

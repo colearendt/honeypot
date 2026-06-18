@@ -290,8 +290,10 @@ pub struct StatsResponse {
 }
 
 // Sub-modules
+#[cfg(feature = "standalone")]
 pub mod sqlite;
 pub mod null;
+#[cfg(feature = "standalone")]
 pub mod file_dump;
 #[cfg(feature = "cloudflare")]
 pub mod d1;
@@ -299,8 +301,10 @@ pub mod d1;
 pub mod durable_object_sqlite;
 
 // Re-export implementations
+#[cfg(feature = "standalone")]
 pub use sqlite::SqliteStorage;
 pub use null::NullStorage;
+#[cfg(feature = "standalone")]
 pub use file_dump::FileDumpStorage;
 #[cfg(feature = "cloudflare")]
 pub use d1::D1Storage;

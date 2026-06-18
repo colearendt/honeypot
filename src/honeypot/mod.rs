@@ -75,7 +75,7 @@ pub fn extract_credentials(body: &str) -> Option<(String, String)> {
         let value = urlencoding::decode(parts[1]).ok()?.to_string();
 
         if username.is_none() && username_fields.iter().any(|f| key.contains(f)) {
-            username = Some(value);
+            username = Some(value.clone());
         }
 
         if password.is_none() && password_fields.iter().any(|f| key.contains(f)) {

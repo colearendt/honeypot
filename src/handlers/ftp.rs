@@ -7,15 +7,15 @@ use tokio::net::TcpListener;
 use tracing::{info, warn};
 
 use crate::config::Config;
-use crate::db::{AttackEvent, WriteSender};
 use crate::events::EventBus;
 use crate::geoip::SharedGeoIp;
+use crate::storage::{AttackEvent, Storage};
 
 pub async fn start(
     port: u16,
     config: Arc<Config>,
     event_bus: Arc<EventBus>,
-    write_tx: WriteSender,
+    storage: Arc<dyn Storage>,
     geoip: SharedGeoIp,
 ) -> Result<()> {
     let addr = format!("{}:{}", config.server.host, port);
@@ -35,12 +35,12 @@ pub async fn start(
             Ok((socket, peer_addr)) => {
                 let ip = peer_addr.ip().to_string();
                 let event_bus = event_bus.clone();
-                let write_tx = write_tx.clone();
+                let storage = storage.clone();
                 let banner = banner.clone();
                 let geoip = geoip.clone();
 
                 tokio::spawn(async move {
-                    handle_ftp_session(socket, ip, port, banner, event_bus, write_tx, geoip).await;
+                    handle_ftp_session(socket, ip, port, banner, event_bus, storage, geoip).await;
                 });
             }
             Err(e) => {
@@ -56,7 +56,7 @@ async fn handle_ftp_session(
     port: u16,
     banner: String,
     event_bus: Arc<EventBus>,
-    write_tx: WriteSender,
+    storage: Arc<dyn Storage>,
     geoip: SharedGeoIp,
 ) {
     let (reader, mut writer) = socket.into_split();
@@ -139,26 +139,29 @@ async fn handle_ftp_session(
         format!("FTP connection from {}", ip)
     };
 
-    let mut event = AttackEvent::new(ip.clone(), "ftp".to_string(), port, request);
-    
+    let mut event = AttackEvent::new(ip.clone(), "ftp", port, request);
+
     // Calculate request size from commands
     let request_size: u32 = commands.iter().map(|c| c.len() as u32 + 2).sum(); // +2 for \r\n
     event = event.with_request_size(request_size);
-    
+
     if !username.is_empty() {
         event = event.with_credentials(username, password);
     }
-    
+
     if !commands.is_empty() {
         event = event.with_payload(commands.join("\n").into_bytes());
     }
-    
+
     // Add GeoIP info
     if let Some(loc) = geoip.lookup(&ip) {
         event = event.with_geo(loc.country_code, loc.latitude, loc.longitude);
     }
 
-    // Send to write buffer (non-blocking) and broadcast
-    let _ = write_tx.send(event.clone());
+    // Store event and broadcast
+    match storage.insert_event(&event).await {
+        Ok(id) => tracing::debug!("FTP event stored with id: {}", id),
+        Err(e) => tracing::error!("Failed to store FTP event: {}", e),
+    }
     event_bus.publish(event);
 }

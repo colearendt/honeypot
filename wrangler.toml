@@ -1,0 +1,60 @@
+# Cloudflare Workers Configuration for Honeypot
+
+name = "honeypot"
+main = "build/worker/shim.mjs"
+compatibility_date = "2024-01-01"
+
+# Build configuration
+[build]
+command = "cargo install -q worker-build && worker-build --release"
+
+# D1 Database (for event storage)
+[[d1_databases]]
+binding = "DB"
+database_name = "honeypot-events"
+database_id = "your-database-id-here" # Replace with your D1 database ID
+
+# KV Namespace (for configuration)
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "your-kv-namespace-id-here" # Replace with your KV namespace ID
+
+# R2 Bucket (for payload storage)
+[[r2_buckets]]
+binding = "PAYLOADS"
+bucket_name = "honeypot-payloads"
+
+# Analytics Engine (for metrics)
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "honeypot-metrics"
+
+# Environment variables
+[vars]
+HONEYPOT_STORAGE_BACKEND = "d1"
+HONEYPOT_RETENTION_DAYS = "30"
+HONEYPOT_HTTP_ENABLED = "true"
+
+# Secrets (set via `wrangler secret put`):
+# - WEBHOOK_URL
+# - ALERT_API_KEY
+
+# Cron triggers for background tasks
+[triggers]
+crons = ["0 * * * *", "0 0 * * *"]
+
+# Development environment
+[env.dev]
+name = "honeypot-dev"
+
+[env.dev.vars]
+HONEYPOT_STORAGE_BACKEND = "null"
+HONEYPOT_RETENTION_DAYS = "7"
+
+# Production environment
+[env.production]
+name = "honeypot-prod"
+
+[env.production.vars]
+HONEYPOT_STORAGE_BACKEND = "d1"
+HONEYPOT_RETENTION_DAYS = "90"

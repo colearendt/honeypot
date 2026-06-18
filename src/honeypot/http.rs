@@ -31,7 +31,7 @@ impl HoneypotRouter {
         router.register(Box::new(AdminPanels::wordpress()));
         router.register(Box::new(AdminPanels::generic()));
         router.register(Box::new(AdminPanels::phpmyadmin()));
-        router.register(Box::new(ApiEndpoints::users()));
+        router.register(ApiEndpoints::users());
         router.register(Box::new(ConfigHoneypot::default()));
 
         router

@@ -4,66 +4,107 @@ version = "0.1.0"
 edition = "2021"
 description = "A modern honeypot with real-time dashboard and attack visualization"
 
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "honeypot"
+path = "src/main.rs"
+required-features = ["standalone"]
+
+[features]
+default = ["standalone"]
+standalone = [
+    "tokio/full",
+    "axum-server",
+    "pnet",
+    "russh",
+    "russh-keys",
+    "tokio-stream",
+    "maxminddb",
+    "sqlx",
+    "tracing-subscriber",
+    "tracing-stackdriver",
+    "dotenvy",
+    "config",
+    "cached",
+    "reqwest",
+]
+cloudflare = ["worker", "worker-macros"]
+
 [dependencies]
-# Async runtime
-tokio = { version = "1", features = ["full"] }
-tokio-stream = { version = "0.1", features = ["sync"] }
+# Async runtime (conditional)
+tokio = { version = "1", features = ["macros"], optional = true }
+tokio-stream = { version = "0.1", features = ["sync"], optional = true }
 
 # Web framework
 axum = { version = "0.7", features = ["macros"] }
-axum-extra = { version = "0.9", features = ["typed-header"] }
-axum-server = { version = "0.7", features = ["tls-rustls"] }
+axum-server = { version = "0.7", features = ["tls-rustls"], optional = true }
 tower = "0.4"
 tower-http = { version = "0.5", features = ["fs", "cors", "set-header"] }
 
-# Database
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
+# Database (SQLite for standalone, D1 for Workers)
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"], optional = true }
+
+# Workers SDK
+worker = { version = "0.5", optional = true }
+worker-macros = { version = "0.5", optional = true }
 
 # Hex encoding
 hex = "0.4"
 urlencoding = "2.1"
 
-# GeoIP
-maxminddb = "0.27"
+# GeoIP (only for standalone)
+maxminddb = { version = "0.27", optional = true }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde-wasm-bindgen = "0.6"
 
 # Configuration
-config = "0.14"
+config = { version = "0.14", optional = true }
 
 # Logging
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
+tracing-web = { version = "0.1", optional = true }
 
 # Utilities
 chrono = { version = "0.4", features = ["serde"] }
+getrandom = { version = "0.2", features = ["js"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "1"
-anyhow = "1"
+anyhow = { version = "1", default-features = false }
 async-trait = "0.1"
 futures = "0.3"
 bytes = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 
 # Caching
-cached = { version = "0.54", features = ["async_tokio_rt_multi_thread"] }
+cached = { version = "0.54", features = ["async_tokio_rt_multi_thread"], optional = true }
 
-# ICMP capture
-pnet = "0.35"
+# ICMP capture (standalone only)
+pnet = { version = "0.35", optional = true }
 
-# SSH protocol
-russh = "0.54"
-russh-keys = "0.46"
+# SSH protocol (standalone only)
+russh = { version = "0.54", optional = true }
+russh-keys = { version = "0.46", optional = true }
 rand = "0.8"
 html-escape = "0.2.13"
-tracing-stackdriver = "0.10.0"
-dotenvy = "0.15.7"
+tracing-stackdriver = { version = "0.10.0", optional = true }
+dotenvy = { version = "0.15.7", optional = true }
+console_error_panic_hook = { version = "0.1" }
+reqwest = { version = "0.12", features = ["json"], optional = true }
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3"
+wasm-bindgen-test = "0.3"
 
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
+opt-level = "z" # Optimize for size in WASM

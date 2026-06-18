@@ -11,9 +11,18 @@ use std::sync::Arc;
 use tracing::info;
 
 use crate::config::Config;
-use crate::db::{Database, WriteSender};
+use crate::db::Database;
 use crate::events::EventBus;
 use crate::geoip::SharedGeoIp;
+use crate::storage::{Storage, SqliteStorage};
+
+/// Adapter to use new Storage trait with legacy Database
+pub fn create_storage_adapter(db: &Database) -> Arc<dyn Storage> {
+    // For now, create a separate SQLite connection
+    // In production, you'd want to share the connection pool
+    let db_url = "sqlite:honeydb.sqlite";
+    Arc::new(SqliteStorage::new(db_url).unwrap())
+}
 
 /// TCP ports to listen on (excludes 80/443 used by web server)
 /// 1024+ ports based on nmap's top scanned ports and common attack targets
@@ -355,11 +364,16 @@ pub const TCP_PORTS: &[(u16, &str)] = &[
     (65000, "unknown"), (65129, "unknown"), (65389, "unknown"),
 ];
 
-/// Start all protocol handlers with async write buffer
-pub async fn start_all(config: &Config, event_bus: EventBus, db: Database, geoip: SharedGeoIp, write_tx: WriteSender) -> Result<()> {
+/// Start all protocol handlers with storage trait
+pub async fn start_all(
+    config: &Config,
+    event_bus: EventBus,
+    _db: Database,
+    geoip: SharedGeoIp,
+    storage: Arc<dyn Storage>,
+) -> Result<()> {
     let config = Arc::new(config.clone());
     let event_bus = Arc::new(event_bus);
-    let _db = Arc::new(db.clone()); // Keep for future use, handlers use write_tx
 
     // Determine max ports from config (0 means all ports)
     let max_ports = if config.server.max_ports == 0 {
@@ -369,7 +383,7 @@ pub async fn start_all(config: &Config, event_bus: EventBus, db: Database, geoip
     };
 
     let ports_to_start = &TCP_PORTS[..max_ports.min(TCP_PORTS.len())];
-    
+
     if ports_to_start.len() < TCP_PORTS.len() {
         info!("Starting {} of {} ports (set server.max_ports to change)", ports_to_start.len(), TCP_PORTS.len());
     }
@@ -380,28 +394,28 @@ pub async fn start_all(config: &Config, event_bus: EventBus, db: Database, geoip
         let service = service.to_string();
         let config = config.clone();
         let event_bus = event_bus.clone();
-        let write_tx = write_tx.clone();
+        let storage = storage.clone();
         let geoip = geoip.clone();
 
         tokio::spawn(async move {
             match service.as_str() {
                 "ssh" | "ssh-alt" => {
-                    if let Err(e) = ssh::start(port, config, event_bus, write_tx, geoip).await {
+                    if let Err(e) = ssh::start(port, config, event_bus, storage, geoip).await {
                         tracing::debug!("SSH handler on port {} failed: {}", port, e);
                     }
                 }
                 "ftp" => {
-                    if let Err(e) = ftp::start(port, config, event_bus, write_tx, geoip).await {
+                    if let Err(e) = ftp::start(port, config, event_bus, storage, geoip).await {
                         tracing::debug!("FTP handler on port {} failed: {}", port, e);
                     }
                 }
                 "telnet" => {
-                    if let Err(e) = telnet::start(port, config, event_bus, write_tx, geoip).await {
+                    if let Err(e) = telnet::start(port, config, event_bus, storage, geoip).await {
                         tracing::debug!("Telnet handler on port {} failed: {}", port, e);
                     }
                 }
                 _ => {
-                    if let Err(e) = tcp::start(port, &service, config, event_bus, write_tx, geoip).await {
+                    if let Err(e) = tcp::start(port, &service, config, event_bus, storage, geoip).await {
                         tracing::debug!("{} handler on port {} failed: {}", service, port, e);
                     }
                 }
@@ -411,15 +425,15 @@ pub async fn start_all(config: &Config, event_bus: EventBus, db: Database, geoip
 
     // ICMP handler (optional, requires CAP_NET_RAW)
     let event_bus_icmp = event_bus.clone();
-    let write_tx_icmp = write_tx.clone();
+    let storage_icmp = storage.clone();
     let geoip_icmp = geoip.clone();
     tokio::spawn(async move {
-        if let Err(e) = icmp::start(event_bus_icmp, write_tx_icmp, geoip_icmp).await {
+        if let Err(e) = icmp::start(event_bus_icmp, storage_icmp, geoip_icmp).await {
             tracing::debug!("ICMP handler failed: {}", e);
         }
     });
 
-    info!("Started {} protocol handlers with async write buffer", ports_to_start.len());
+    info!("Started {} protocol handlers with storage trait", ports_to_start.len());
     Ok(())
 }
 
